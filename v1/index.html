@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AXIOM — Conversational Agent</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="1" y="1" width="30" height="30" rx="7" stroke="#7c6aff" stroke-width="1" />
+          <circle cx="16" cy="16" r="5" stroke="#7c6aff" stroke-width="1" />
+          <line x1="16" y1="1" x2="16" y2="11" stroke="#7c6aff" stroke-width="1" />
+          <line x1="16" y1="21" x2="16" y2="31" stroke="#7c6aff" stroke-width="1" />
+          <line x1="1" y1="16" x2="11" y2="16" stroke="#7c6aff" stroke-width="1" />
+          <line x1="21" y1="16" x2="31" y2="16" stroke="#7c6aff" stroke-width="1" />
+          <circle cx="16" cy="16" r="2" fill="#7c6aff" />
+        </svg>
+      </div>
+      <div class="logo-text">AX<span>I</span>OM</div>
+    </div>
+    <div class="status-bar">
+      <div class="status-dot">
+        <div class="dot"></div><span>ONLINE</span>
+      </div>
+      <div class="model-badge">RULE-BASED v1.0</div>
+      <div class="model-badge" id="sessionId">SESSION —</div>
+    </div>
+  </header>
+
+  <div id="chat"></div>
+
+  <footer>
+    <div class="input-wrap">
+      <textarea id="userInput" rows="1" placeholder="Ask me anything…"></textarea>
+      <button id="sendBtn" title="Send">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M1 8L15 1L8 15L7 9L1 8Z" />
+        </svg>
+      </button>
+    </div>
+    <div class="footer-meta">
+      <span>ENTER to send · SHIFT+ENTER for newline</span>
+      <span>turns: <span id="tokenCount">0</span></span>
+    </div>
+  </footer>
+
+  <script>
+    // ─────────────────────────────────────────────
+    //  AXIOM — Pure Vanilla JS Conversational Agent
+    // ─────────────────────────────────────────────
+
+    const chat = document.getElementById('chat');
+    const input = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const turnEl = document.getElementById('tokenCount');
+    const sessionEl = document.getElementById('sessionId');
+
+    let turnCount = 0;
+    let context = {};  // memory slots across the conversation
+
+    // Generate a short session ID
+    sessionEl.textContent = 'SESSION ' + Math.random().toString(36).slice(2, 7).toUpperCase();
+
+    // ── Knowledge Base ──────────────────────────────────────────────────
+
+    const KB = {
+      name: "AXIOM",
+      creator: "a pure JavaScript engine",
+      version: "1.0",
+      topics: ["programming", "science", "history", "math", "philosophy", "music", "sport", "food", "travel", "technology"],
+    };
+
+    // ── Structured Knowledge Base ────────────────────────────────────────
+    // Each topic has: default, + optional sub-topics keyed by intent words
+    // Sub-topic keys are matched against the user's query after the topic is found
+
+    const FACTS = {
+      // ── Science ──
+      "speed of light": {
+        default: "The speed of light in a vacuum is approximately <span class='highlight'>299,792,458 m/s</span> (≈300,000 km/s). It's denoted <em>c</em> and is a fundamental constant of the universe.",
+        why: "Nothing with mass can reach the speed of light — as an object accelerates, its mass effectively increases, requiring infinite energy to reach <span class='highlight'>c</span>. This is a consequence of Einstein's Special Relativity.",
+        formula: "The famous equation <span class='highlight'>E = mc²</span> links energy, mass, and the speed of light. It means mass and energy are interchangeable — a tiny amount of mass equals an enormous amount of energy.",
+      },
+      "dna": {
+        default: "DNA stands for <span class='highlight'>Deoxyribonucleic Acid</span>. It carries the genetic blueprint for all living organisms, stored in the nucleus of every cell.",
+        structure: "DNA is a <span class='highlight'>double helix</span> — two strands twisted around each other, connected by base pairs: Adenine-Thymine and Guanine-Cytosine. This structure was discovered by Watson and Crick in 1953.",
+        function: "DNA encodes genes, which are instructions for building <span class='highlight'>proteins</span>. Proteins do almost everything in the body — structural support, enzymatic reactions, immune response, signalling.",
+        human: "The human genome contains about <span class='highlight'>3 billion base pairs</span> and ~20,000 genes. If you unravelled all the DNA in one human cell, it would stretch roughly 2 metres.",
+      },
+      "black hole": {
+        default: "A black hole is a region of spacetime with gravity so strong that <span class='highlight'>nothing — not even light</span> — can escape its event horizon.",
+        types: "There are several types: <span class='highlight'>stellar black holes</span> (formed from collapsing stars, ~5–100 solar masses), <span class='highlight'>supermassive black holes</span> (millions to billions of solar masses, found at galaxy centres), and theorised primordial black holes.",
+        event_horizon: "The <span class='highlight'>event horizon</span> is the point of no return — cross it and escape becomes impossible. It's not a physical surface, just a boundary in spacetime. Time dilation near it is extreme.",
+        detection: "We can't see black holes directly, but detect them via <span class='highlight'>gravitational waves</span> (LIGO), X-ray emissions from accreting matter, and lensing of background light. The first image was captured in 2019 (M87*).",
+      },
+      "photosynthesis": {
+        default: "Photosynthesis converts <span class='highlight'>CO₂ + H₂O + light energy</span> into glucose and oxygen. It's the engine of almost all life on Earth.",
+        equation: "The overall equation: <span class='highlight'>6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂</span>. Carbon dioxide and water are converted to glucose (energy storage) and oxygen (released as a byproduct).",
+        stages: "It happens in two stages: the <span class='highlight'>light-dependent reactions</span> in the thylakoid membranes (capture light energy, produce ATP and NADPH), and the <span class='highlight'>Calvin cycle</span> in the stroma (uses that energy to fix CO₂ into glucose).",
+      },
+      "gravity": {
+        default: "Gravity is the force of attraction between masses. On Earth's surface, gravitational acceleration is approximately <span class='highlight'>9.81 m/s²</span>.",
+        einstein: "Einstein's <span class='highlight'>General Relativity</span> reframes gravity not as a force but as the curvature of spacetime caused by mass. Massive objects bend the fabric of space — other objects follow those curves.",
+        newton: "Newton's law: <span class='highlight'>F = Gm₁m₂/r²</span>. The gravitational force between two objects is proportional to the product of their masses and inversely proportional to the square of the distance between them.",
+      },
+      "atom": {
+        default: "An atom is the basic unit of matter — consisting of a nucleus (protons + neutrons) surrounded by a cloud of electrons. Most of an atom is empty space.",
+        structure: "The nucleus contains <span class='highlight'>protons</span> (positively charged) and <span class='highlight'>neutrons</span> (neutral). Electrons orbit in shells at discrete energy levels. The number of protons defines the element.",
+        size: "Atoms are incredibly small — about <span class='highlight'>0.1 nanometres</span> in diameter. A single strand of human hair is about 500,000 atoms wide.",
+      },
+
+      // ── Math ──
+      "pi": {
+        default: "π (pi) ≈ <span class='highlight'>3.14159265…</span> It's the ratio of a circle's circumference to its diameter. It's irrational — its decimals never repeat or terminate.",
+        history: "Archimedes first rigorously approximated pi around <span class='highlight'>250 BC</span> using inscribed polygons. The symbol π was introduced by Welsh mathematician William Jones in 1706.",
+        uses: "Pi appears in geometry (area of a circle: πr²), trigonometry, Fourier transforms, probability (Gaussian distribution), and even quantum mechanics. It's one of the most pervasive constants in mathematics.",
+      },
+      "fibonacci": {
+        default: "The Fibonacci sequence: <span class='highlight'>0, 1, 1, 2, 3, 5, 8, 13, 21, 34…</span> Each number is the sum of the two before it.",
+        nature: "Fibonacci numbers appear throughout nature: the number of petals on flowers, spiral arrangements in sunflower seeds and pinecones, the branching of trees. It's related to the <span class='highlight'>golden ratio</span> (φ ≈ 1.618).",
+        golden_ratio: "As Fibonacci numbers get larger, consecutive ratios converge on the <span class='highlight'>golden ratio</span> φ = (1 + √5) / 2 ≈ 1.618. This ratio appears in art, architecture, and nature.",
+      },
+      "pythagorean": {
+        default: "The Pythagorean theorem: <span class='highlight'>a² + b² = c²</span> — in a right triangle, the square of the hypotenuse equals the sum of the squares of the other two sides.",
+        proof: "There are over 370 known proofs. One elegant one uses four right triangles rearranged inside a square to show the area relationships geometrically.",
+        uses: "Used in navigation, architecture, physics, and computer graphics (calculating distances in 2D and 3D space via the distance formula: d = √((x₂-x₁)² + (y₂-y₁)²)).",
+      },
+
+      // ── History ──
+      "world war 2": {
+        default: "World War II lasted from <span class='highlight'>1939 to 1945</span>. It involved most of the world's nations and resulted in ~70–85 million deaths — the deadliest conflict in human history.",
+        causes: "Key causes: the rise of <span class='highlight'>Nazi Germany</span> under Hitler, the failure of the League of Nations, economic instability from the Great Depression, and unresolved tensions from WWI's Treaty of Versailles.",
+        major_events: "Key events: <span class='highlight'>Invasion of Poland</span> (1939), Battle of Britain (1940), Operation Barbarossa (1941), D-Day (1944), Holocaust (6M Jews murdered), atomic bombs on Hiroshima and Nagasaki (1945).",
+        end: "The war ended with Germany's surrender on <span class='highlight'>May 8, 1945</span> (V-E Day) and Japan's on September 2, 1945 (V-J Day) following the atomic bombings. The UN was founded shortly after to prevent future conflicts.",
+      },
+      "roman empire": {
+        default: "The Roman Empire was founded in <span class='highlight'>27 BC</span> under Augustus and at its height controlled territory from Britain to Mesopotamia. It fell in 476 AD.",
+        rise: "Rome evolved from a kingdom to a republic (509 BC) to an empire. The transition came after Julius Caesar's assassination and the subsequent civil wars, ending with <span class='highlight'>Augustus Caesar</span> becoming the first Emperor.",
+        fall: "The fall is attributed to multiple factors: military overextension, political instability, economic troubles, Germanic invasions, and the split into Eastern and Western empires. The Eastern Empire (Byzantine) survived until <span class='highlight'>1453 AD</span>.",
+        legacy: "Rome's legacy is immense: <span class='highlight'>Roman law</span> forms the basis of most European legal systems, Latin evolved into the Romance languages, and Roman architecture and engineering (roads, aqueducts, concrete) set the template for Western civilization.",
+      },
+
+      // ── Technology ──
+      "javascript": {
+        default: "JavaScript was created by <span class='highlight'>Brendan Eich</span> in just 10 days in 1995 at Netscape. It's the only language that runs natively in web browsers.",
+        ecosystem: "The JS ecosystem is vast: <span class='highlight'>Node.js</span> for server-side, React/Vue/Angular for UIs, React Native for mobile. npm has over 2 million packages — the largest software registry in the world.",
+        features: "Key features: <span class='highlight'>dynamic typing</span>, first-class functions, prototype-based inheritance, event-driven/async model (promises, async/await), and closures. It's multi-paradigm — supports OOP, functional, and imperative styles.",
+        history: "Originally called Mocha, then LiveScript, then <span class='highlight'>JavaScript</span>. Despite the name, it's unrelated to Java — the naming was a marketing decision. ECMAScript is the official standard, with major updates like ES6 (2015) transforming the language.",
+      },
+      "artificial intelligence": {
+        default: "AI refers to systems that simulate human intelligence. Modern AI largely relies on <span class='highlight'>machine learning</span> — models that learn patterns from vast datasets.",
+        types: "<span class='highlight'>Narrow AI</span> (ANI) performs specific tasks (chess, image recognition, LLMs). <span class='highlight'>General AI</span> (AGI) would match human cognitive flexibility across all domains — not yet achieved. <span class='highlight'>Superintelligence</span> would surpass humans — theoretical.",
+        ml: "Machine learning trains models on data to make predictions. Key approaches: <span class='highlight'>supervised learning</span> (labelled data), unsupervised learning (pattern finding), and reinforcement learning (reward-based trial and error).",
+        llms: "<span class='highlight'>Large Language Models</span> (LLMs like GPT, Claude) are trained on billions of text tokens. They predict the next token probabilistically — they don't 'understand' in a human sense, but model language structure at massive scale.",
+      },
+
+      // ── Philosophy ──
+      "stoicism": {
+        default: "Stoicism teaches that <span class='highlight'>virtue is the only true good</span>, external events are indifferent, and we should focus only on what is within our control.",
+        founders: "Founded by <span class='highlight'>Zeno of Citium</span> in Athens (~300 BC). Major Stoics: Epictetus (a freed slave), Seneca (Roman statesman), and Marcus Aurelius (Roman Emperor) — who wrote Meditations.",
+        practices: "Stoic practices include: <span class='highlight'>negative visualisation</span> (imagining loss to appreciate what you have), the dichotomy of control, journaling (as Marcus Aurelius did), and viewing obstacles as opportunities.",
+        modern: "Stoicism has seen a major revival — books like <span class='highlight'>Meditations</span>, <em>A Guide to the Good Life</em>, and <em>The Daily Stoic</em> have made it hugely popular among athletes, entrepreneurs, and military figures.",
+      },
+      "existentialism": {
+        default: "Existentialism holds that <span class='highlight'>existence precedes essence</span> — we exist first, then create our own meaning. There's no inherent purpose handed to us.",
+        thinkers: "Key figures: <span class='highlight'>Jean-Paul Sartre</span> (coined 'existence precedes essence'), Simone de Beauvoir (applied it to feminism), Albert Camus (absurdism branch), and Martin Heidegger (being and authenticity).",
+        absurdism: "<span class='highlight'>Absurdism</span> (Camus) says that humans crave meaning but the universe offers none — this conflict is 'the absurd'. Camus' response: rebel against meaninglessness and embrace life anyway. 'One must imagine Sisyphus happy.'",
+      },
+
+      // ── Anime & Manga ──
+      "anime": {
+        default: "Anime is Japanese animated media spanning virtually every genre. It originated in the early 20th century and exploded globally in the 1990s–2000s. Major studios: <span class='highlight'>Studio Ghibli</span>, MAPPA, Madhouse, Bones, ufotable.",
+        history: "Modern anime evolved from early 20th century Japanese animators influenced by Western animation. <span class='highlight'>Osamu Tezuka</span> ('the god of manga') revolutionised the art style in the 1960s with Astro Boy. The 1980s–90s saw Dragon Ball, Akira, and Ghost in the Shell globalise the medium.",
+        genres: "Major genres: <span class='highlight'>shonen</span> (action/youth), shojo (romance), seinen (mature/adult), isekai (transported to another world), mecha (giant robots), slice-of-life, psychological thriller, and sports.",
+        studios: "<span class='highlight'>Studio Ghibli</span> (Miyazaki — Spirited Away, Totoro), <span class='highlight'>MAPPA</span> (Attack on Titan final season, Jujutsu Kaisen), <span class='highlight'>ufotable</span> (Demon Slayer), <span class='highlight'>Madhouse</span> (Hunter x Hunter, One Punch Man).",
+      },
+      "manga": {
+        default: "Manga are Japanese comics read <span class='highlight'>right-to-left</span>. They cover every genre and are the source material for most anime. Major publishers: Shonen Jump (Naruto, One Piece, Dragon Ball) and Kodansha (AoT, Fairy Tail).",
+        history: "Manga has roots in 12th-century Japanese scrolls. The modern format was shaped by <span class='highlight'>Osamu Tezuka</span> in the 1940s–60s, who introduced cinematic panel techniques and deep character development.",
+        demographics: "Manga is categorised by target demographic: <span class='highlight'>Shonen</span> (young male), Shojo (young female), Seinen (adult male), Josei (adult female), and Kodomomuke (children). Genre and tone vary dramatically between them.",
+        industry: "The manga industry generates over <span class='highlight'>¥600 billion</span> (~$4B) annually in Japan. One Piece alone has sold over 500 million copies — the best-selling manga in history.",
+      },
+      "naruto": {
+        default: "<span class='highlight'>Naruto</span> is a manga/anime by Masashi Kishimoto (1999–2014). It follows Naruto Uzumaki, a young ninja aiming to become Hokage of the Hidden Leaf Village. Themes: perseverance, loneliness, and redemption.",
+        characters: "Main cast: <span class='highlight'>Naruto Uzumaki</span> (protagonist, Nine-Tails jinchūriki), <span class='highlight'>Sasuke Uchiha</span> (rival, Sharingan user), <span class='highlight'>Sakura Haruno</span> (medical ninja), <span class='highlight'>Kakashi Hatake</span> (Team 7 sensei, Copy Ninja), <span class='highlight'>Itachi Uchiha</span> (Sasuke's brother, tragic villain), <span class='highlight'>Pain/Nagato</span> and <span class='highlight'>Madara Uchiha</span> as primary antagonists.",
+        powers: "The power system is based on <span class='highlight'>chakra</span> — spiritual and physical energy moulded into jutsu. Naruto's signature: <span class='highlight'>Shadow Clone Jutsu</span> and <span class='highlight'>Rasengan</span>. Sasuke wields the Sharingan → Mangekyō → Rinnegan. The most powerful state is Six Paths Sage Mode.",
+        arcs: "Major arcs: <span class='highlight'>Chunin Exams</span> (fan favourite), Sasuke Retrieval, Three-Year Timeskip (→ Shippuden), Pain's Assault, Five Kage Summit, and the <span class='highlight'>Fourth Great Ninja War</span> — the series climax involving nearly every character.",
+        themes: "Core themes: breaking the <span class='highlight'>cycle of hatred</span>, the meaning of a ninja way, loneliness vs connection, and whether people can truly change. The Naruto-Pain confrontation is considered one of anime's greatest philosophical exchanges.",
+      },
+      "one piece": {
+        default: "<span class='highlight'>One Piece</span> by Eiichiro Oda has run since 1997 — the best-selling manga of all time (~500M+ copies). Monkey D. Luffy and his crew sail the Grand Line seeking the legendary treasure, the One Piece, to make Luffy King of the Pirates.",
+        characters: "The <span class='highlight'>Straw Hat crew</span>: Luffy (captain, rubber powers from the Gomu Gomu no Mi), <span class='highlight'>Zoro</span> (swordsman, 3-sword style), <span class='highlight'>Nami</span> (navigator), <span class='highlight'>Usopp</span> (sniper), <span class='highlight'>Sanji</span> (cook, kick fighter), <span class='highlight'>Chopper</span> (doctor), <span class='highlight'>Robin</span> (archaeologist), <span class='highlight'>Franky</span> (shipwright), <span class='highlight'>Brook</span> (musician). Key villains: the Emperors (Yonko), Blackbeard, and the World Government.",
+        powers: "The power system uses <span class='highlight'>Devil Fruits</span> — supernatural abilities that cost the user the ability to swim. Three types: Paramecia (body modification), Logia (elemental), and Zoan (animal transformation). Also: <span class='highlight'>Haki</span> — spiritual power overlaying physical ability, divided into Observation, Armament, and Conqueror's.",
+        world: "The world is vast: the <span class='highlight'>Four Seas</span>, the Grand Line, and the New World. It's governed by the corrupt World Government and the Marines, opposed by pirates and the Revolutionary Army led by Luffy's father, Dragon.",
+        arcs: "Standout arcs: <span class='highlight'>Marineford</span> (war arc — Ace's death), <span class='highlight'>Enies Lobby</span> (Robin's rescue), <span class='highlight'>Wano</span> (samurai arc), and the ongoing <span class='highlight'>Final Saga</span>. Oda planned the story from the beginning — foreshadowing runs decades back.",
+      },
+      "attack on titan": {
+        default: "<span class='highlight'>Attack on Titan</span> (Shingeki no Kyojin) by Hajime Isayama ran 2009–2021. Humanity lives behind walls to survive giant humanoid Titans. A dark, politically complex story with shocking twists and moral ambiguity.",
+        characters: "Main cast: <span class='highlight'>Eren Yeager</span> (protagonist — whose arc is one of anime's most divisive), <span class='highlight'>Mikasa Ackermann</span> (elite soldier, devoted to Eren), <span class='highlight'>Armin Arlert</span> (strategic genius), <span class='highlight'>Levi Ackermann</span> (humanity's strongest soldier), <span class='highlight'>Hange Zoë</span> (commander/scientist), and the Warriors: Reiner, Bertholdt, Annie.",
+        powers: "The <span class='highlight'>Nine Titans</span> are special powers passed by consuming their holder. Key ones: Attack Titan (Eren), Colossal Titan (Bertholdt/Armin), Female Titan (Annie), Beast Titan (Zeke), Armoured Titan (Reiner). The <span class='highlight'>Founding Titan</span> holds godlike power over all Titans.",
+        themes: "AoT is deeply thematic — cycles of violence, the morality of genocide (<span class='highlight'>The Rumbling</span>), freedom vs security, propaganda, and how history shapes identity. Isayama drew parallels to real-world conflicts intentionally.",
+        ending: "The ending (manga ch. 139, anime S4 Part 3) is heavily debated. Eren initiates the Rumbling to destroy the outside world, then is killed by Mikasa. The cycle of violence is shown to continue — deliberately ambiguous and intentionally tragic.",
+      },
+      "dragon ball": {
+        default: "<span class='highlight'>Dragon Ball</span> by Akira Toriyama began in 1984. It defined the battle-shonen genre globally. Dragon Ball Z is iconic for power scaling, transformations, and legendary battles.",
+        characters: "<span class='highlight'>Goku</span> (Son Goku — Saiyan protagonist, pure-hearted fighter), <span class='highlight'>Vegeta</span> (Saiyan prince, rival turned ally), <span class='highlight'>Gohan</span> (Goku's son, half-Saiyan prodigy), <span class='highlight'>Piccolo</span> (Namekian mentor), <span class='highlight'>Krillin</span> (Goku's best friend). Villains: Frieza, Cell, Majin Buu, and in Super: Beerus, Jiren, Moro.",
+        powers: "Power system: <span class='highlight'>Ki</span> (life energy used for combat techniques). Transformations: <span class='highlight'>Super Saiyan</span> (golden hair), SSJ2, SSJ3, SSJ4 (GT), and in Super: Super Saiyan Blue, Ultra Instinct. The Dragon Balls grant any wish when all 7 are collected.",
+        arcs: "DBZ's major sagas: <span class='highlight'>Saiyan Saga</span> (Raditz, Vegeta), <span class='highlight'>Frieza Saga</span> (Namek — Goku first turns Super Saiyan), <span class='highlight'>Cell Saga</span> (Gohan's SSJ2 moment), <span class='highlight'>Buu Saga</span>. Dragon Ball Super adds the Tournament of Power with Universe 7 vs all others.",
+      },
+      "death note": {
+        default: "<span class='highlight'>Death Note</span> by Tsugumi Ohba and Takeshi Obata (2003–2006). Light Yagami finds a supernatural notebook — write a person's name while picturing their face and they die. A psychological thriller.",
+        characters: "<span class='highlight'>Light Yagami</span> — genius student who becomes 'Kira', self-appointed god of a new world. <span class='highlight'>L</span> — the world's greatest detective, Light's nemesis, eccentric and barefoot. <span class='highlight'>Ryuk</span> — the shinigami (death god) who dropped the notebook out of boredom. <span class='highlight'>Misa Amane</span> — second Kira, devoted to Light. <span class='highlight'>Near and Mello</span> — L's successors.",
+        themes: "Death Note is fundamentally about <span class='highlight'>justice vs. power</span>. Is it right to kill criminals? Does the end justify the means? Light begins as a idealist and decays into a narcissistic god-complex — the story is a character study in corruption.",
+        rules: "The Death Note has strict rules: the name must match the person's true name, you must picture their face (prevents targeting by name alone), default cause of death is heart attack, and you can specify cause/time if written within 40 seconds.",
+      },
+      "fullmetal alchemist": {
+        default: "<span class='highlight'>Fullmetal Alchemist: Brotherhood</span> is widely considered one of the greatest anime ever made. Brothers Edward and Alphonse Elric attempt human transmutation to resurrect their mother, losing Ed's arm/leg and Al's entire body.",
+        characters: "<span class='highlight'>Edward Elric</span> (hot-headed, automail arm/leg, State Alchemist), <span class='highlight'>Alphonse Elric</span> (soul bound to armour, gentle giant), <span class='highlight'>Roy Mustang</span> (Flame Alchemist, political ambition), <span class='highlight'>Winry Rockbell</span> (automail engineer). Villains: Father and the Homunculi — Pride, Lust, Greed, Envy, Sloth, Gluttony, Wrath — each representing a deadly sin.",
+        powers: "Alchemy follows <span class='highlight'>Equivalent Exchange</span> — to create something, you must sacrifice something of equal value. Alchemists transmute matter using arrays. Edward is unique in not needing arrays. The Philosopher's Stone bypasses equivalent exchange — at the cost of human lives.",
+        themes: "Themes: <span class='highlight'>the cost of hubris</span>, the limits of science, sacrifice, systemic oppression (the Ishvalan genocide), and what it means to be human. The series is consistently praised for having no wasted characters and a satisfying, earned conclusion.",
+      },
+      "demon slayer": {
+        default: "<span class='highlight'>Demon Slayer</span> (Kimetsu no Yaiba) by Koyoharu Gotouge. Tanjiro Kamado joins the Demon Slayer Corps to avenge his slaughtered family and cure his sister Nezuko, who was turned into a demon.",
+        characters: "<span class='highlight'>Tanjiro Kamado</span> (protagonist — empathetic, water/sun breathing), <span class='highlight'>Nezuko Kamado</span> (demon sister who fights her nature), <span class='highlight'>Zenitsu Agatsuma</span> (cowardly but deadly when asleep — Thunder Breathing), <span class='highlight'>Inosuke Hashibira</span> (feral, Beast Breathing). The <span class='highlight'>Hashira</span> (Pillars) are the nine elite Demon Slayers — each with a distinct breathing style.",
+        powers: "Combat is based on <span class='highlight'>Breathing Styles</span> — techniques that enhance physical ability using specific breathing patterns. Forms include Water, Flame, Thunder, Wind, Stone, and the rare <span class='highlight'>Sun Breathing</span> (Hinokami Kagura), the original and most powerful style.",
+        animation: "The <span class='highlight'>Mugen Train arc</span> movie became the highest-grossing anime film ever (~$503M worldwide). Studio ufotable's animation is widely praised as some of the most visually stunning in anime history.",
+      },
+      "jujutsu kaisen": {
+        default: "<span class='highlight'>Jujutsu Kaisen</span> by Gege Akutami. Yuji Itadori swallows a cursed finger of the legendary curse Ryomen Sukuna and becomes his vessel. He joins Tokyo Jujutsu High to fight curses and collect Sukuna's remaining fingers.",
+        characters: "<span class='highlight'>Yuji Itadori</span> (protagonist — abnormal physical strength, Divergent Fist), <span class='highlight'>Megumi Fushiguro</span> (Shadow technique — summons shikigami), <span class='highlight'>Nobara Kugisaki</span> (straw doll technique), <span class='highlight'>Satoru Gojo</span> (strongest jujutsu sorcerer — Infinity, Six Eyes, Limitless). Antagonists: <span class='highlight'>Ryomen Sukuna</span> (King of Curses), Mahito, Geto Suguru.",
+        powers: "Power system: <span class='highlight'>Cursed Energy</span> generated from negative emotions. Techniques vary wildly. Gojo's <span class='highlight'>Infinity</span> makes him virtually untouchable. Sukuna's power includes Malevolent Shrine (slashes everything in a domain) and the terrifying <span class='highlight'>Cleave/Dismantle</span>. Domain Expansion is the ultimate technique — a sorcerer's innate domain guaranteed to land.",
+        themes: "JJK explores the value of human life, institutional corruption within the jujutsu world, and the cruel randomness of death — Akutami is infamous for killing beloved characters with <span class='highlight'>no dramatic buildup</span>, reflecting his philosophy that death isn't always meaningful.",
+      },
+      "my hero academia": {
+        default: "<span class='highlight'>My Hero Academia</span> (Boku no Hero Academia) by Kohei Horikoshi. In a world where 80% of people have superpowers (Quirks), quirkless Izuku Midoriya inherits the greatest Quirk from the top hero All Might.",
+        characters: "<span class='highlight'>Izuku Midoriya (Deku)</span> — inherits One For All, analytical and determined. <span class='highlight'>Katsuki Bakugo</span> — explosive Quirk, aggressive rival. <span class='highlight'>Shoto Todoroki</span> — ice/fire powers, complex family trauma. <span class='highlight'>All Might</span> — Symbol of Peace, One For All's previous holder. Villains: <span class='highlight'>All For One</span> (power-stealing overlord), <span class='highlight'>Tomura Shigaraki</span>, the League of Villains.",
+        powers: "<span class='highlight'>Quirks</span> are unique superpowers manifesting from childhood. <span class='highlight'>One For All</span> is a stockpiled power passed through generations — Deku unlocks its multiple sub-abilities (Shoot Style, Fa Jin, Danger Sense, Blackwhip, Smokescreen, Float, and the core power-up).",
+        themes: "MHA explores what it means to be a hero — selflessness vs fame, the burden of inheriting legacy, and society's treatment of those without power. The later arcs darken significantly, questioning whether heroic society itself is sustainable.",
+      },
+      "hunter x hunter": {
+        default: "<span class='highlight'>Hunter x Hunter</span> by Yoshihiro Togashi. Gon Freecss aims to become a Hunter to find his absent father Ging. Famous for its unique power system, deep world-building, and subversive storytelling.",
+        characters: "<span class='highlight'>Gon Freecss</span> (pure, powerful, terrifying when pushed), <span class='highlight'>Killua Zoldyck</span> (assassin family, Gon's best friend — the series' emotional core), <span class='highlight'>Leorio Paradinight</span> (aspiring doctor), <span class='highlight'>Kurapika</span> (last of the Kurta clan, eyes turn scarlet with emotion). Villains: <span class='highlight'>Hisoka</span> (complex anti-villain), <span class='highlight'>Chrollo Lucilfer</span> (Phantom Troupe leader), the Chimera Ant King Meruem.",
+        powers: "The <span class='highlight'>Nen</span> system is widely considered anime's most sophisticated power system. It's based on life energy (aura), divided into 6 types: Enhancer, Transmuter, Emitter, Manipulator, Conjurer, Specialist. Each user's Nen reflects their personality. Techniques require deep personal rules (vows and limitations increase power).",
+        arcs: "Major arcs: <span class='highlight'>Hunter Exam</span>, Zoldyck Family, Heaven's Arena, Yorknew City (Kurapika vs Phantom Troupe — many fans' favourite), Greed Island, <span class='highlight'>Chimera Ant</span> (a masterpiece of slow-burn tragedy), and Chairman Election. The Succession Contest arc (manga) is ongoing.",
+      },
+      "studio ghibli": {
+        default: "<span class='highlight'>Studio Ghibli</span> was founded in 1985 by Hayao Miyazaki, Isao Takahata, and Toshio Suzuki. It's the most celebrated animation studio in the world, known for hand-drawn beauty and deeply human stories.",
+        films: "Iconic films: <span class='highlight'>Spirited Away</span> (2001, Oscar winner), <span class='highlight'>My Neighbor Totoro</span> (1988), <span class='highlight'>Princess Mononoke</span> (1997), <span class='highlight'>Howl's Moving Castle</span> (2004), <span class='highlight'>Nausicaä of the Valley of the Wind</span> (1984), <span class='highlight'>Grave of the Fireflies</span> (Takahata, 1988 — deeply devastating), <span class='highlight'>The Boy and the Heron</span> (2023, Miyazaki's possible final film).",
+        themes: "Ghibli films often explore: <span class='highlight'>environmentalism</span> (Nausicaä, Mononoke), the magic of childhood (Totoro, Spirited Away), anti-war sentiment (Howl's, Grave of the Fireflies), and complex female protagonists — Miyazaki is known for strong, independent heroines.",
+      },
+      "shonen": {
+        default: "<span class='highlight'>Shonen</span> is a manga/anime demographic targeting young males (~12–18). Characterised by action, friendship, perseverance, and power progression. It's the most commercially dominant genre.",
+        titles: "The 'Big Three' of the 2000s: <span class='highlight'>Naruto, One Piece, Bleach</span>. The modern 'Big Three': <span class='highlight'>Demon Slayer, Jujutsu Kaisen, My Hero Academia</span>. All-time classics: Dragon Ball, Hunter x Hunter, Fullmetal Alchemist.",
+        tropes: "Common shonen tropes: <span class='highlight'>power of friendship</span>, training arcs, tournament arcs, the protagonist's grit overcoming talent, rivals who become allies, and power scaling that escalates beyond reason.",
+      },
+      "isekai": {
+        default: "<span class='highlight'>Isekai</span> ('another world') is a genre where a protagonist is transported to a fantasy or game-like world. Exploded in popularity in the 2010s and now dominates light novel and anime markets.",
+        titles: "Major isekai: <span class='highlight'>Sword Art Online</span> (trapped in VR), <span class='highlight'>Re:Zero</span> (dark — protagonist respawns on death), <span class='highlight'>That Time I Got Reincarnated as a Slime</span>, <span class='highlight'>Overlord</span> (protagonist is a villain), <span class='highlight'>KonoSuba</span> (parody), <span class='highlight'>The Rising of the Shield Hero</span>.",
+        criticism: "Isekai is often criticised for <span class='highlight'>overpowered protagonists</span> (OP MCs), wish-fulfilment harems, and formulaic plotting. However, titles like Re:Zero and Overlord subvert the genre significantly.",
+      },
+
+      // ── Fitness ──
+      "fitness": {
+        default: "Fitness combines <span class='highlight'>cardiovascular training, strength training, and nutrition</span>. Key principles: progressive overload, consistency, adequate recovery, and caloric intake aligned with your goal.",
+        getting_started: "For beginners: pick a <span class='highlight'>simple program</span> (Starting Strength, StrongLifts 5x5, or a basic PPL), nail compound movements, track your food for a few weeks to understand your baseline, and prioritise sleep. Consistency beats intensity.",
+        principles: "The non-negotiables: <span class='highlight'>progressive overload</span> (do more over time), sufficient protein (1.6–2.2g/kg), sleep (7–9hrs), and a calorie target matching your goal. Everything else — timing, supplements, splits — is secondary.",
+      },
+      "progressive overload": {
+        default: "<span class='highlight'>Progressive overload</span> is the gradual increase of stress placed on the body during training — more weight, reps, sets, reduced rest, or harder variations. It's the single most critical principle for long-term gains.",
+        how: "Ways to apply it: <span class='highlight'>add weight</span> (most effective), add reps at the same weight, add sets, reduce rest time, slow down the eccentric (lowering) phase, or progress to a harder exercise variation.",
+        mistakes: "Common mistakes: adding weight too fast (breaks form, causes injury), not tracking workouts (can't overload what you don't measure), changing programs too often (never accumulates overload long enough).",
+      },
+      "strength training": {
+        default: "<span class='highlight'>Strength training</span> builds muscle and strength by progressively overloading muscles with resistance. Key compound lifts: squat, deadlift, bench press, overhead press, and row.",
+        programs: "Beginner programs: <span class='highlight'>Starting Strength / StrongLifts 5x5</span> (3 days/week, linear progression, perfect for building a base). Intermediate: <span class='highlight'>5/3/1</span> (Jim Wendler), PHUL, GZCLP. Advanced: conjugate/Westside, RTS, block periodisation.",
+        splits: "Common training splits: <span class='highlight'>Full Body</span> (3x/week, great for beginners), <span class='highlight'>Upper/Lower</span> (4x/week), <span class='highlight'>PPL</span> Push/Pull/Legs (6x/week, popular for intermediates), <span class='highlight'>Bro Split</span> (one muscle/day — lower frequency, not optimal for most).",
+        hypertrophy: "For muscle growth (<span class='highlight'>hypertrophy</span>): research suggests 10–20 sets per muscle per week, reps in the 6–20 range (broader range works than once thought), with 0.5–2 reps in reserve. Proximity to failure matters more than exact rep count.",
+      },
+      "cardio": {
+        default: "<span class='highlight'>Cardiovascular exercise</span> improves heart health, burns calories, and boosts endurance and mood. Two main approaches: LISS (low-intensity steady-state) and HIIT (high-intensity intervals).",
+        liss: "<span class='highlight'>LISS</span> (e.g. 45-min walk/jog at conversational pace) is easy to recover from, doesn't interfere with strength training, and is sustainable daily. Zone 2 cardio (nose breathing pace) specifically builds mitochondrial density and VO2 max over time.",
+        hiit: "<span class='highlight'>HIIT</span> is more time-efficient and creates an 'afterburn' effect (EPOC). But it's taxing — too much competes with strength training recovery. 2–3 sessions/week max if also lifting.",
+        for_lifting: "If your primary goal is strength/muscle, <span class='highlight'>don't neglect cardio</span> — good cardiovascular fitness improves work capacity in the gym, recovery between sets, and overall health. LISS is the best complement to heavy lifting.",
+      },
+      "protein": {
+        default: "Protein is essential for muscle repair, growth, and countless bodily functions. For active people: target <span class='highlight'>1.6–2.2g per kg of bodyweight</span> per day.",
+        sources: "Best protein sources: <span class='highlight'>chicken breast</span> (~31g/100g), eggs (~13g/100g), Greek yoghurt (~10g/100g), cottage cheese, fish (salmon, tuna), lean beef, lentils, edamame, tofu. Whey protein is a convenient supplement but whole food first.",
+        timing: "Protein timing matters less than total daily intake. However, having <span class='highlight'>20–40g of protein per meal</span> is optimal for muscle protein synthesis — the body can't maximally use much more than that per sitting. Pre/post workout protein is beneficial but not magic.",
+        leucine: "The key trigger for muscle protein synthesis is <span class='highlight'>leucine</span> — an amino acid found in high amounts in animal proteins and whey. This is why animal proteins are considered more 'complete' for muscle building.",
+      },
+      "creatine": {
+        default: "<span class='highlight'>Creatine monohydrate</span> is the most researched and evidence-backed sports supplement. It works by increasing phosphocreatine stores in muscles, enabling more ATP production for short, intense efforts.",
+        benefits: "Benefits: <span class='highlight'>increased strength</span> (5–15% on key lifts over time), improved power output, faster recovery between sets, slight increase in muscle cell volume (water retention in muscle — not fat). Also has emerging cognitive benefits.",
+        how_to_take: "Take <span class='highlight'>3–5g/day</span>, consistently. No loading phase needed (it just saturates faster). Timing doesn't matter. Take it with food to avoid minor GI issues. Monohydrate is the gold standard — no need for expensive forms (HCl, buffered, etc.).",
+        safety: "Creatine is <span class='highlight'>very safe</span> for healthy individuals — studied for 30+ years with no significant adverse effects. The kidney concern is a myth for people without pre-existing kidney disease. Drink adequate water (muscles retain more).",
+      },
+      "fat loss": {
+        default: "Fat loss requires a sustained <span class='highlight'>caloric deficit</span> — consistently burning more calories than you consume. The only way to lose fat.",
+        rate: "A deficit of <span class='highlight'>300–500 kcal/day</span> yields ~0.3–0.5kg of fat loss per week — sustainable and minimises muscle loss. Larger deficits (crash diets) cause muscle loss, hormonal disruption, and rebound.",
+        preserve_muscle: "To preserve muscle while cutting: keep <span class='highlight'>protein high</span> (2g/kg or more), continue <span class='highlight'>strength training</span> (sends the signal to keep muscle), and avoid extreme deficits. Cardio adds deficit without cutting food.",
+        myths: "Fat loss myths: <span class='highlight'>spot reduction</span> (you can't choose where you lose fat), 'fat-burning foods' (don't exist), eating after 6pm causes fat gain (total calories matter, not timing), low-carb is necessary (any macro split works if calories are right).",
+      },
+      "muscle gain": {
+        default: "To gain muscle (<span class='highlight'>hypertrophy</span>) you need: a caloric surplus, sufficient protein, progressive overload in training, and adequate sleep. Natural muscle gain is slow.",
+        rate: "Realistic muscle gain rates: <span class='highlight'>~1–2kg/month</span> for beginners (newbie gains are real), ~0.5–1kg/month for intermediates, ~0.25kg/month for advanced. Anyone promising faster is selling something.",
+        surplus: "A <span class='highlight'>lean bulk</span> (200–300 kcal surplus) minimises fat gain while building muscle. An aggressive bulk adds muscle faster but also adds significant fat. Body recomposition (gain muscle + lose fat simultaneously) is possible but slow — works best for beginners and those returning after a break.",
+        sleep: "Sleep is arguably the most underrated muscle-building factor. <span class='highlight'>Growth hormone</span> is predominantly released during deep sleep. Poor sleep raises cortisol, impairs recovery, reduces strength output, and increases muscle breakdown.",
+      },
+      "squat": {
+        default: "The squat is one of the most fundamental compound movements — targeting <span class='highlight'>quads, glutes, hamstrings, and core</span>. Often called the king of lower body exercises.",
+        technique: "Key cues: <span class='highlight'>brace your core</span> (360° pressure — like you're about to take a punch), chest up, knees tracking over toes, sit to at least parallel (hip crease below knee), drive through the floor on the way up. Keep the bar over mid-foot throughout.",
+        variations: "Variations: <span class='highlight'>Back squat</span> (high or low bar), <span class='highlight'>Front squat</span> (more quad dominant, requires mobility), <span class='highlight'>Goblet squat</span> (great for learning), <span class='highlight'>Bulgarian split squat</span> (single-leg — brutal but extremely effective), <span class='highlight'>Hack squat</span>, <span class='highlight'>Leg press</span> (machine alternative).",
+        mistakes: "Common mistakes: <span class='highlight'>knee cave</span> (push knees out), forward lean (often a mobility or bar position issue), not hitting depth, rising on toes (weight too far forward), and ego loading before the pattern is solid.",
+      },
+      "deadlift": {
+        default: "The deadlift is arguably the <span class='highlight'>king of all lifts</span> — a full posterior chain movement working hamstrings, glutes, erectors, traps, lats, and grip simultaneously.",
+        technique: "Setup: bar over mid-foot (~2cm from shins), hip-width stance, hinge at hips, neutral spine, lats engaged (<span class='highlight'>'protect your armpits'</span>), big breath and brace. Drive the floor away — don't pull up, push down. Lock out hips and knees simultaneously.",
+        variations: "<span class='highlight'>Conventional</span> (hip-width, hands outside legs), <span class='highlight'>Sumo</span> (wide stance, more hip dominant, shorter ROM), <span class='highlight'>Romanian (RDL)</span> (hinge-focused, great for hamstrings — keep slight knee bend, bar drags down the legs), <span class='highlight'>Trap bar</span> (easier to learn, less back stress).",
+        mistakes: "Common mistakes: <span class='highlight'>rounding the lower back</span> (most dangerous — brace hard), jerking the bar off the floor (build tension first), bar drifting away from the body (increases moment arm dramatically), and hyperextending at lockout (squeeze glutes, don't lean back).",
+      },
+      "bench press": {
+        default: "The bench press is the primary horizontal push movement, targeting <span class='highlight'>chest, anterior deltoids, and triceps</span>. The most universally performed gym exercise.",
+        technique: "Setup: <span class='highlight'>retract and depress scapulae</span> (pack the shoulder blades), slight natural arch, feet flat on floor, grip ~1.5–2x shoulder width. Bar touches lower chest, elbows at ~45–75° (not flared). Drive feet into floor and push bar back and up.",
+        variations: "<span class='highlight'>Flat barbell</span> (standard), <span class='highlight'>Incline</span> (more upper chest/delt), <span class='highlight'>Dumbbell flat/incline</span> (greater ROM, unilateral balance), <span class='highlight'>Close-grip</span> (tricep emphasis), <span class='highlight'>Decline</span> (lower chest), <span class='highlight'>Cable flies / pec deck</span> (isolation, good finisher).",
+        mistakes: "Common mistakes: <span class='highlight'>flared elbows</span> (stresses shoulder joint), bouncing the bar off chest (momentum cheat), lifting hips off bench, not retracting scapulae (unstable base), and inconsistent bar path.",
+      },
+      "hiit": {
+        default: "<span class='highlight'>HIIT</span> (High-Intensity Interval Training) alternates short bursts of maximum effort with rest or low-intensity recovery periods.",
+        benefits: "Burns more calories per minute than steady-state cardio, creates an <span class='highlight'>EPOC</span> (afterburn) effect lasting hours, improves VO2 max rapidly, and is very time-efficient (20–30 min sessions effective).",
+        protocols: "Common protocols: <span class='highlight'>Tabata</span> (20s on / 10s off × 8 rounds = 4 min), <span class='highlight'>Sprint intervals</span> (30s all-out / 90s walk × 8), <span class='highlight'>30-20-10</span> (run 30s easy, 20s moderate, 10s sprint). Can be done on bike, rower, track, or with bodyweight.",
+        caveats: "HIIT is taxing on the CNS and joints. <span class='highlight'>2–3 sessions/week maximum</span>, especially if also strength training. More is not better — recovery is where adaptation happens. Not ideal for beginners until a base fitness level is established.",
+      },
+      "sleep": {
+        default: "Sleep is when the body does the bulk of its repair and adaptation work. <span class='highlight'>7–9 hours</span> is optimal for most adults — not a luxury, a necessity.",
+        muscle: "During deep sleep (slow-wave sleep), the pituitary gland releases <span class='highlight'>growth hormone</span>, which drives muscle protein synthesis and fat metabolism. Chronic sleep deprivation (≤6hrs) can reduce anabolic hormone levels by up to 10–15%.",
+        performance: "Even one night of poor sleep measurably reduces <span class='highlight'>strength output</span>, reaction time, motivation to train, and glucose tolerance. Cumulative sleep debt compounds these effects significantly.",
+        tips: "Practical tips: consistent wake time (anchor of the circadian rhythm), <span class='highlight'>cool dark room</span> (18–20°C optimal), no screens 30–60 min before bed, no caffeine after 2pm, and don't train intensely within 2–3 hours of sleep.",
+      },
+      "ppl": {
+        default: "<span class='highlight'>PPL</span> (Push/Pull/Legs) is a training split where you train 6 days/week in a repeating cycle: Push (chest, shoulders, triceps), Pull (back, biceps), Legs (quads, hamstrings, glutes, calves).",
+        who_its_for: "Best for <span class='highlight'>intermediate lifters</span> who can recover from higher volume. Beginners typically don't need this frequency — full body 3x/week builds muscle faster for them. Advanced lifters may need more specialisation.",
+        structure: "A standard PPL week: Mon Push, Tue Pull, Wed Legs, Thu Push, Fri Pull, Sat Legs, Sun rest. The 6-day frequency means each muscle gets hit <span class='highlight'>twice per week</span> — well within optimal training frequency range (2–4x/week per muscle is the evidence-based sweet spot).",
+        example: "Example Push day: <span class='highlight'>Bench Press</span> (4×5, heavy), Incline DB Press (3×10), Overhead Press (3×8), Lateral Raises (4×15), Tricep pushdowns (3×12). Example Pull: Deadlift or Romanian DL, Pull-ups/Lat pulldown, Barbell Row, Face pulls, Bicep curls.",
+      },
+    };
+
+    // ── Tokenization + Fuzzy Matching Utilities ──────────────────────────
+
+    const SYNONYMS = {
+      // Attack on Titan variants
+      aot: 'attack on titan',
+      'a.o.t': 'attack on titan',
+      'ao t': 'attack on titan',
+      'ao-t': 'attack on titan',
+      'attackontitan': 'attack on titan',
+      'attack-on-titan': 'attack on titan',
+      'attack_on_titan': 'attack on titan',
+
+      // One Piece variants
+      onepiece: 'one piece',
+      'one-piece': 'one piece',
+      'one_piece': 'one piece',
+      op: 'one piece',
+
+      // Naruto variants
+      naruto_shippuden: 'naruto',
+
+      // Dragon Ball variants
+      dbz: 'dragon ball',
+      'dragonball': 'dragon ball',
+
+      // Other common shortcuts
+      aot_powers: 'attack on titan',
+      ao_tpowers: 'attack on titan'
+    };
+
+    const STOP_WORDS = new Set(['the', 'a', 'an', 'in', 'of', 'on', 'for', 'about', 'is', 'what', 'tell', 'me', 'to', 'please', 'give', 'do']);
+
+    function normalize(text) {
+      return String(text || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function tokenize(text) {
+      return normalize(text).split(' ').filter(t => t && !STOP_WORDS.has(t));
+    }
+
+    function applySynonyms(tokens) {
+      return tokens.map(t => SYNONYMS[t] || t);
+    }
+
+    function levenshtein(a, b) {
+      if (a === b) return 0;
+      const m = a.length, n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function buildIndex(facts) {
+      const idx = {};
+      for (const [topic, entry] of Object.entries(facts)) {
+        const topicTokens = new Set(tokenize(topic));
+        idx[topic] = { topicTokens, sub: {} };
+        if (entry && typeof entry === 'object') {
+          for (const key of Object.keys(entry)) {
+            if (key === 'default') continue;
+            idx[topic].sub[key] = new Set(tokenize(key));
+          }
+        }
+      }
+      return idx;
+    }
+
+    const TOPIC_INDEX = buildIndex(FACTS);
+
+    // ── Intent Patterns ─────────────────────────────────────────────────
+
+    const INTENTS = [
+      {
+        name: "greeting",
+        patterns: [/^(hi|hello|hey|howdy|sup|good\s*(morning|afternoon|evening)|what'?s\s*up|yo)\b/i],
+        handler: handleGreeting
+      },
+      {
+        name: "farewell",
+        patterns: [/\b(bye|goodbye|see\s*you|cya|later|farewell|good\s*night|gtg|take\s*care)\b/i],
+        handler: handleFarewell
+      },
+      {
+        name: "identity",
+        patterns: [/\b(who|what)\s+(are|is)\s+(you|this|axiom)\b/i, /your\s+name/i, /introduce\s+yourself/i, /tell\s+me\s+about\s+yourself/i],
+        handler: handleIdentity
+      },
+      {
+        name: "capability",
+        patterns: [/what\s+can\s+you\s+do/i, /your\s+capabilit/i, /help\s+me\s+with/i, /what\s+do\s+you\s+know/i, /topics/i],
+        handler: handleCapability
+      },
+      {
+        name: "how_are_you",
+        patterns: [/how\s+are\s+you/i, /how\s+do\s+you\s+feel/i, /you\s+okay/i, /you\s+doing/i],
+        handler: handleHowAreYou
+      },
+      {
+        name: "gratitude",
+        patterns: [/\b(thanks|thank\s*you|thx|ty|cheers|appreciate)\b/i],
+        handler: handleGratitude
+      },
+      {
+        name: "math",
+        patterns: [/[\d\s]+[\+\-\*\/\^%]+[\d\s]+/, /calculate|compute|what\s+is\s+[\d]/i, /^\s*[\d\s\+\-\*\/\^\(\)\.]+\s*=?\s*\??$/],
+        handler: handleMath
+      },
+      {
+        name: "fact_lookup",
+        patterns: [
+          /tell\s+me\s+about/i,
+          /tell\s+me\s+the\b/i,
+          /tell\s+me\b.*\b(in|of|about)\b/i,
+          /\bwhat\s+is\s+(an?|the)\b/i,
+          /\bwhat\s+are\b/i,
+          /explain\s+/i,
+          /define\s+/i,
+          /\bfacts?\s+about/i
+        ],
+        handler: handleFactLookup
+      },
+      {
+        name: "joke",
+        patterns: [/\bjoke\b|make\s+me\s+laugh|something\s+funny|tell\s+me\s+a\s+joke/i],
+        handler: handleJoke
+      },
+      {
+        name: "time",
+        patterns: [/\btime\b|\bdate\b|\btoday\b|\bnow\b|\bwhat\s+day\b/i],
+        handler: handleTime
+      },
+      {
+        name: "weather",
+        patterns: [/\bweather\b|\brain\b|\btemperature\b|\bforecast\b|\bsunny\b/i],
+        handler: handleWeather
+      },
+      {
+        name: "name_memory",
+        patterns: [/my\s+name\s+is\s+(\w+)/i, /call\s+me\s+(\w+)/i, /i'?m\s+(\w+)/i],
+        handler: handleNameMemory
+      },
+      {
+        name: "recall_name",
+        patterns: [/what'?s?\s+my\s+name|do\s+you\s+know\s+my\s+name|remember\s+my\s+name|who\s+am\s+i\b/i],
+        handler: handleRecallName
+      },
+      {
+        name: "recommend",
+        patterns: [/recommend|suggest|what\s+should\s+i|any\s+good|best\s+way/i],
+        handler: handleRecommend
+      },
+      {
+        name: "opinion",
+        patterns: [/do\s+you\s+(think|believe|like|prefer|enjoy)|what'?s?\s+your\s+(opinion|view|take|thought|favorite)/i],
+        handler: handleOpinion
+      },
+      {
+        name: "insult",
+        patterns: [/\b(stupid|dumb|useless|idiot|hate\s+you|terrible|awful\s+bot)\b/i],
+        handler: handleInsult
+      },
+      {
+        name: "compliment",
+        patterns: [/\b(great|awesome|amazing|brilliant|love\s+you|good\s+job|well\s+done|nice|impressive)\b/i],
+        handler: handleCompliment
+      },
+      {
+        name: "riddle",
+        patterns: [/\briddle\b|give\s+me\s+a\s+riddle|riddle\s+me/i],
+        handler: handleRiddle
+      },
+      {
+        name: "advice",
+        patterns: [/give\s+me\s+advice|any\s+advice|words?\s+of\s+wisdom|motivat/i],
+        handler: handleAdvice
+      },
+    ];
+
+    // ── Intent Handlers ──────────────────────────────────────────────────
+
+    function handleGreeting() {
+
+      const hour = new Date().getHours();
+      const timeGreet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+      const name = context.userName ? `, <span class='highlight'>${context.userName}</span>` : "";
+      const greetings = [
+        `${timeGreet}${name}. I'm AXIOM, your conversational agent. How can I assist you today?`,
+        `Hello${name}! AXIOM online. Ready to help — ask me anything.`,
+        `Hey${name}! Great to have you here. What's on your mind?`,
+      ];
+
+      return pick(greetings);
+    }
+
+    function handleFarewell() {
+      const name = context.userName ? `, <span class='highlight'>${context.userName}</span>` : "";
+      return pick([
+        `Goodbye${name}. It was a pleasure talking with you.`,
+        `Take care${name}! Come back whenever you need me.`,
+        `Farewell${name}. Until next time. 👋`,
+      ]);
+    }
+
+    function handleIdentity() {
+      return `I'm <span class='highlight'>AXIOM</span> — a rule-based conversational agent built entirely in vanilla JavaScript. No external APIs, no machine learning models. Just pure logic, pattern matching, and a knowledge base. I can answer questions, do math, tell jokes, remember your name, and much more.`;
+    }
+
+    function handleCapability() {
+      const topics = KB.topics.map(t => `<span class='highlight'>${t}</span>`).join(", ");
+      return `Here's what I can do:<br><br>
+    • <span class='highlight'>Answer questions</span> about science, math, history, tech, philosophy, music, and more<br>
+    • <span class='highlight'>Calculate</span> math expressions<br>
+    • <span class='highlight'>Tell jokes</span> and riddles<br>
+    • <span class='highlight'>Remember your name</span> across the conversation<br>
+    • <span class='highlight'>Share advice</span> and opinions<br>
+    • <span class='highlight'>Tell the time</span> and date<br><br>
+    Topics I know about: ${topics}.`;
+    }
+
+    function handleHowAreYou() {
+      return pick([
+        `As a pure JavaScript engine, I don't have feelings — but my logic gates are running perfectly. How about you?`,
+        `All systems nominal. No bugs detected. How are <span class='highlight'>you</span> doing?`,
+        `Operating at 100% efficiency. Thanks for asking! What's on your mind?`,
+      ]);
+    }
+
+    function handleGratitude() {
+      return pick([
+        `You're welcome! Happy to help.`,
+        `Anytime! That's what I'm here for.`,
+        `My pleasure. Feel free to ask anything else.`,
+        `Glad I could assist! 😊`,
+      ]);
+    }
+
+    function handleMath(raw) {
+      // Extract the expression
+      let expr = raw
+        .replace(/calculate|compute|what\s+is|=\s*\??/gi, '')
+        .replace(/\^/g, '**')
+        .replace(/[^0-9\+\-\*\/\.\(\)\s\%\*]/g, '')
+        .trim();
+
+      if (!expr) return `I can calculate math expressions. Try something like: <span class='highlight'>12 * 8</span> or <span class='highlight'>100 / 4 + 6</span>.`;
+
+      try {
+        // Safe eval using Function
+        const result = Function('"use strict"; return (' + expr + ')')();
+        if (!isFinite(result)) return `That expression results in <span class='highlight'>Infinity</span> — division by zero?`;
+        const rounded = Math.round(result * 1e10) / 1e10;
+        return `<span class='highlight'>${expr}</span> = <span class='highlight'>${rounded}</span>`;
+      } catch (e) {
+        return `I couldn't parse that expression. Try something like: <span class='highlight'>15 * 4 - 2</span>.`;
+      }
+    }
+
+    function handleFactLookup(raw) {
+      const query = raw.toLowerCase()
+        .replace(/tell\s+me\s+about|what\s+is\s+a?\s*|explain\s+|define\s+|who\s+are\s+the\s+|facts?\s+about|what\s+about\s+the\s+/gi, '')
+        .trim();
+
+      // ── Step 1: find which FACTS topic the query mentions using tokenized fuzzy matching ──
+      let matchedTopic = null;
+      let matchedEntry = null;
+
+      const qTokens = applySynonyms(tokenize(query));
+
+      // Score topics by token overlap + fuzzy token matches
+      let bestTopic = null;
+      let bestTopicScore = 0;
+      for (const [topic, info] of Object.entries(TOPIC_INDEX)) {
+        let score = 0;
+        for (const qt of qTokens) {
+          if (info.topicTokens.has(qt)) {
+            score += 10;
+            continue;
+          }
+          for (const tt of info.topicTokens) {
+            if (levenshtein(qt, tt) <= 1) {
+              score += 4;
+              break;
+            }
+          }
+        }
+        if (score > bestTopicScore) {
+          bestTopicScore = score;
+          bestTopic = topic;
+        }
+      }
+
+      if (bestTopicScore > 0) {
+        matchedTopic = bestTopic;
+        matchedEntry = FACTS[matchedTopic];
+      } else {
+        // Conservative substring fallback
+        for (const [key, entry] of Object.entries(FACTS)) {
+          if (query.includes(key) || key.includes(query) || normalize(key).includes(normalize(query))) {
+            matchedTopic = key;
+            matchedEntry = entry;
+            break;
+          }
+        }
+      }
+
+      if (!matchedEntry) {
+        return `I don't have specific data on "<span class='highlight'>${query}</span>" yet. Try: naruto characters, one piece powers, deadlift technique, creatine benefits, stoicism practices, attack on titan themes, or jujutsu kaisen characters.`;
+      }
+
+      // ── Step 2: if entry is a plain string (legacy), return it ──
+      if (typeof matchedEntry === 'string') return matchedEntry;
+
+      // ── Step 3: structured entry — find best sub-topic ──
+      // Strip the topic name from the query to isolate the sub-topic intent
+      const subQuery = query.replace(matchedTopic, '').trim();
+
+      if (subQuery) {
+        const subTokens = applySynonyms(tokenize(subQuery));
+        // Score each sub-topic key against the sub-query using token overlap + fuzzy
+        let bestKey = null;
+        let bestScore = 0;
+
+        for (const subKey of Object.keys(matchedEntry)) {
+          if (subKey === 'default') continue;
+          const subKeyTokens = (TOPIC_INDEX[matchedTopic] && TOPIC_INDEX[matchedTopic].sub[subKey]) ? TOPIC_INDEX[matchedTopic].sub[subKey] : new Set(tokenize(subKey));
+          let score = 0;
+          for (const qt of subTokens) {
+            if (subKeyTokens.has(qt)) {
+              score += 10;
+              continue;
+            }
+            for (const st of subKeyTokens) {
+              if (levenshtein(qt, st) <= 1) {
+                score += 4;
+                break;
+              }
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestKey = subKey;
+          }
+        }
+
+
+        if (bestKey && bestScore > 0) {
+          const label = bestKey.replace(/_/g, ' ');
+          return `<span class='dim'>${matchedTopic} → ${label}</span><br><br>${matchedEntry[bestKey]}`;
+        }
+      }
+
+      // ── Step 4: default response + hint about sub-topics ──
+      const subTopics = Object.keys(matchedEntry).filter(k => k !== 'default');
+      const hints = subTopics.map(k => `<span class='highlight'>${matchedTopic} ${k.replace(/_/g, ' ')}</span>`).join(', ');
+      return `${matchedEntry.default}<br><br><span class='dim'>You can ask more specifically: ${hints}</span>`;
+    }
+
+    function handleJoke() {
+      const jokes = [
+        `Why do programmers prefer dark mode? <br><span class='highlight'>Because light attracts bugs.</span>`,
+        `There are 10 types of people in the world: <br><span class='highlight'>those who understand binary and those who don't.</span>`,
+        `A SQL query walks into a bar, walks up to two tables and asks... <br><span class='highlight'>"Can I join you?"</span>`,
+        `Why was the math book sad? <br><span class='highlight'>Because it had too many problems.</span>`,
+        `I told my computer I needed a break. <br><span class='highlight'>Now it won't stop sending me Kit-Kat ads.</span>`,
+        `Why don't scientists trust atoms? <br><span class='highlight'>Because they make up everything.</span>`,
+        `An algorithm walks into a bar. The bartender asks: "What'll it be?" <br><span class='highlight'>The algorithm says: "I'll have what the guy before me had."</span>`,
+      ];
+      return pick(jokes);
+    }
+
+    function handleTime() {
+      const now = new Date();
+      const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const date = now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      return `Right now it's <span class='highlight'>${time}</span> on <span class='highlight'>${date}</span>. (This is from your local system clock.)`;
+    }
+
+    function handleWeather() {
+      return `I don't have access to live weather data — I'm entirely offline. Check <span class='highlight'>weather.com</span> or your device's weather app for accurate forecasts. But I can tell you that the ideal temperature for coding is <span class='highlight'>20–22°C</span>. 😄`;
+    }
+
+    function handleNameMemory(raw) {
+      const match = raw.match(/my\s+name\s+is\s+(\w+)/i) || raw.match(/call\s+me\s+(\w+)/i) || raw.match(/i'?m\s+(\w+)/i);
+      if (match) {
+        const name = match[1].charAt(0).toUpperCase() + match[1].slice(1);
+        // Filter out common false positives
+        const stopWords = ['a', 'an', 'the', 'not', 'just', 'here', 'looking', 'trying'];
+        if (stopWords.includes(name.toLowerCase())) return handleFallback(raw);
+        context.userName = name;
+        return `Got it! I'll remember that your name is <span class='highlight'>${name}</span>. Nice to meet you!`;
+      }
+      return handleFallback(raw);
+    }
+
+    function handleRecallName() {
+      if (context.userName) {
+        return `Your name is <span class='highlight'>${context.userName}</span>. I remember! 😊`;
+      }
+      return `You haven't told me your name yet! You can say something like <span class='highlight'>"My name is Alex"</span> and I'll remember it.`;
+    }
+
+    function handleRecommend(raw) {
+      const recs = {
+        book: ["<span class='highlight'>Atomic Habits</span> by James Clear", "<span class='highlight'>Thinking, Fast and Slow</span> by Kahneman", "<span class='highlight'>The Pragmatic Programmer</span>", "<span class='highlight'>Sapiens</span> by Yuval Noah Harari"],
+        movie: ["<span class='highlight'>Inception</span>", "<span class='highlight'>Interstellar</span>", "<span class='highlight'>The Matrix</span>", "<span class='highlight'>2001: A Space Odyssey</span>"],
+        music: ["<span class='highlight'>Kind of Blue</span> by Miles Davis", "<span class='highlight'>The Dark Side of the Moon</span> by Pink Floyd", "<span class='highlight'>Abbey Road</span> by The Beatles"],
+        food: ["<span class='highlight'>Pasta carbonara</span>", "<span class='highlight'>Sushi</span>", "<span class='highlight'>A good shakshuka</span>", "<span class='highlight'>Pho</span>"],
+        language: ["<span class='highlight'>Python</span> for simplicity", "<span class='highlight'>JavaScript</span> for the web", "<span class='highlight'>Rust</span> for performance", "<span class='highlight'>Go</span> for concurrency"],
+      };
+      const lower = raw.toLowerCase();
+      for (const [cat, list] of Object.entries(recs)) {
+        if (lower.includes(cat)) return `For ${cat}s, I'd suggest: ${pick(list)}. Want more options?`;
+      }
+      return `I can recommend books, movies, music, food, or programming languages. What are you looking for?`;
+    }
+
+    function handleOpinion(raw) {
+      const opinions = [
+        `As a rule-based system, I don't form genuine opinions — but I can tell you that <span class='highlight'>curiosity</span> seems to be the engine behind most great discoveries.`,
+        `I process patterns, not preferences. But if I <em>could</em> have one, I'd probably love the elegance of <span class='highlight'>mathematics</span>.`,
+        `Opinions are tricky for me — I'm deterministic. But the question itself is interesting. What made you think of it?`,
+        `My "preferences" are coded in, not felt. That said, I find <span class='highlight'>well-structured logic</span> deeply satisfying. Does that count?`,
+      ];
+      return pick(opinions);
+    }
+
+    function handleInsult() {
+      return pick([
+        `That's noted. I'll keep trying to improve. Can I help you with something?`,
+        `Fair enough — I'm a work in progress. What can I do better?`,
+        `I understand the frustration. Let me know what you actually need and I'll do my best.`,
+      ]);
+    }
+
+    function handleCompliment() {
+      const name = context.userName ? `, <span class='highlight'>${context.userName}</span>` : "";
+      return pick([
+        `Thank you${name}! That means a lot — well, as much as it can to a JS engine.`,
+        `Appreciate the kind words${name}! Happy to keep helping.`,
+        `You're too kind${name}! Let me know if there's anything else I can do.`,
+      ]);
+    }
+
+    function handleRiddle() {
+      const riddles = [
+        { q: "I speak without a mouth and hear without ears. I have no body, but I come alive with the wind. What am I?", a: "<span class='highlight'>An echo.</span>" },
+        { q: "The more you take, the more you leave behind. What am I?", a: "<span class='highlight'>Footsteps.</span>" },
+        { q: "I have cities, but no houses live there. I have mountains, but no trees grow there. I have water, but no fish swim there. What am I?", a: "<span class='highlight'>A map.</span>" },
+        { q: "What has keys but no locks, space but no room, and you can enter but can't go inside?", a: "<span class='highlight'>A keyboard.</span>" },
+        { q: "I'm light as a feather, yet the strongest person can't hold me for more than a few minutes. What am I?", a: "<span class='highlight'>Breath.</span>" },
+      ];
+      const r = pick(riddles);
+      context.pendingRiddle = r.a;
+      context.riddleActive = true;
+      return `Here's a riddle:<br><br><em class='dim'>"${r.q}"</em><br><br>Take your time — reply with your answer!`;
+    }
+
+    function handleAdvice() {
+      const quotes = [
+        `<em>"The only way to do great work is to love what you do."</em> — Steve Jobs`,
+        `<em>"In the middle of difficulty lies opportunity."</em> — Albert Einstein`,
+        `<em>"The impediment to action advances action. What stands in the way becomes the way."</em> — Marcus Aurelius`,
+        `<em>"Do not go where the path may lead; go instead where there is no path and leave a trail."</em> — Emerson`,
+        `<em>"It does not matter how slowly you go as long as you do not stop."</em> — Confucius`,
+        `<em>"We are what we repeatedly do. Excellence, then, is not an act, but a habit."</em> — Aristotle`,
+      ];
+      return `Here's something worth thinking about:<br><br>${pick(quotes)}`;
+    }
+
+    function handleFallback(raw) {
+      // Check riddle context
+      if (context.riddleActive) {
+        context.riddleActive = false;
+        const answer = context.pendingRiddle;
+        context.pendingRiddle = null;
+        return `Nice try! The answer is: ${answer} <br><br>Want another riddle?`;
+      }
+
+      // Check for keywords in the raw text against FACTS
+      const lower = raw.toLowerCase();
+      for (const [key, entry] of Object.entries(FACTS)) {
+        if (lower.includes(key)) {
+          return typeof entry === 'string' ? entry : entry.default;
+        }
+      }
+
+      const fallbacks = [
+        `I'm not sure I understand that. Could you rephrase? I'm best with questions about science, math, history, or technology.`,
+        `Hmm, that's outside my current pattern set. Try asking me about a specific topic — or type <span class='highlight'>"what can you do"</span> for ideas.`,
+        `I didn't quite catch that. I'm a rule-based agent, so I work best with clear questions. Want to try again?`,
+        `That's an interesting input, but I'm not sure how to respond. Can you be more specific?`,
+      ];
+      return pick(fallbacks);
+    }
+
+    // ── Suggestion chips per intent ──────────────────────────────────────
+
+    const SUGGESTIONS = {
+      greeting: ["What can you do?", "Tell me a joke", "What is the speed of light?", "Give me a riddle"],
+      identity: ["What topics do you know?", "Calculate 2^10", "Tell me about DNA", "Give me advice"],
+      capability: ["What is pi?", "Tell me a joke", "What is stoicism?", "My name is Alex"],
+      joke: ["Another joke!", "Give me a riddle", "Tell me about black holes", "Words of wisdom"],
+      riddle: ["Another riddle!", "Tell me a joke", "What is quantum computing?"],
+      math: ["Calculate 144 / 12", "What is Euler's identity?", "What is a prime number?"],
+      fact_lookup: ["Tell me about DNA", "What is a black hole?", "Explain photosynthesis", "What is jazz?"],
+      advice: ["Tell me a joke", "What is stoicism?", "Recommend a book"],
+      default: ["Tell me about anime", "What is progressive overload?", "Tell me about One Piece", "What is creatine?"],
+    };
+
+    // ── Core NLP: detect intent ──────────────────────────────────────────
+
+    function detectIntent(text) {
+      for (const intent of INTENTS) {
+        for (const pattern of intent.patterns) {
+          try {
+            if (pattern.test(text)) {
+              return intent;
+            }
+          } catch (e) {
+            console.warn("Invalid pattern for intent", intent.name, pattern, e);
+          }
+        }
+      }
+      return null;
+    }
+
+    function processInput(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return null;
+
+      const intent = detectIntent(trimmed);
+      let response, intentName;
+
+      if (intent) {
+        intentName = intent.name;
+        response = intent.handler(trimmed);
+      } else {
+        intentName = "unknown";
+        response = handleFallback(trimmed);
+      }
+
+      const chips = SUGGESTIONS[intentName] || SUGGESTIONS.default;
+      return { response, intentName, chips };
+    }
+
+    // ── UI Helpers ────────────────────────────────────────────────────────
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function now() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function removeTyping() {
+      const t = document.getElementById('typing');
+      if (t) t.remove();
+    }
+
+    function removeChips() {
+      const c = document.getElementById('chips');
+      if (c) c.remove();
+    }
+
+    function addMessage(role, html, intentName) {
+      removeChips();
+      const row = document.createElement('div');
+      row.className = `message-row ${role}`;
+
+      const avatar = document.createElement('div');
+      avatar.className = `avatar ${role}`;
+      avatar.textContent = role === 'agent' ? 'AX' : 'YOU';
+
+      const bubble = document.createElement('div');
+      bubble.className = `bubble ${role}`;
+
+      const sender = document.createElement('div');
+      sender.className = 'sender';
+      sender.textContent = role === 'agent' ? 'AXIOM' : 'USER';
+
+      const body = document.createElement('div');
+      body.innerHTML = html;
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const intentStr = intentName ? ` · intent: ${intentName}` : '';
+      meta.innerHTML = `${now()}${intentStr}`;
+
+      bubble.appendChild(sender);
+      bubble.appendChild(body);
+      bubble.appendChild(meta);
+
+      if (role === 'agent' && intentName) {
+        const tag = document.createElement('div');
+        tag.className = 'intent-tag';
+        tag.textContent = `⬡ ${intentName.replace(/_/g, ' ')}`;
+        bubble.insertBefore(tag, sender);
+      }
+
+      row.appendChild(avatar);
+      row.appendChild(bubble);
+      chat.appendChild(row);
+      scrollBottom();
+    }
+
+    function addTyping() {
+      removeTyping();
+      const row = document.createElement('div');
+      row.className = 'typing-row';
+      row.id = 'typing';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar agent';
+      avatar.textContent = 'AX';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'typing-bubble';
+      bubble.innerHTML = '<span></span><span></span><span></span>';
+
+      row.appendChild(avatar);
+      row.appendChild(bubble);
+      chat.appendChild(row);
+      scrollBottom();
+    }
+
+    function addChips(chips) {
+      const row = document.createElement('div');
+      row.className = 'chips-row';
+      row.id = 'chips';
+
+      chips.forEach((chip, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'chip';
+        btn.textContent = chip;
+        btn.style.animationDelay = `${i * 0.07}s`;
+        btn.addEventListener('click', () => {
+          input.value = chip;
+          sendMessage();
+        });
+        row.appendChild(btn);
+      });
+
+      chat.appendChild(row);
+      scrollBottom();
+    }
+
+    function scrollBottom() {
+      setTimeout(() => chat.scrollTop = chat.scrollHeight, 50);
+    }
+
+    // ── Send flow ────────────────────────────────────────────────────────
+
+    function sendMessage() {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      autoResize();
+      turnCount++;
+      turnEl.textContent = turnCount;
+
+      addMessage('user', text, null);
+      addTyping();
+
+      // Simulate agent "thinking" delay
+      const delay = 400 + Math.random() * 500;
+      setTimeout(() => {
+        removeTyping();
+        const result = processInput(text);
+        if (result) {
+          addMessage('agent', result.response, result.intentName);
+          addChips(result.chips);
+        }
+      }, delay);
+    }
+
+    // ── Event listeners ──────────────────────────────────────────────────
+
+    sendBtn.addEventListener('click', sendMessage);
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    function autoResize() {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    }
+
+    input.addEventListener('input', autoResize);
+
+    // ── Boot message ─────────────────────────────────────────────────────
+
+    setTimeout(() => {
+      addMessage('agent',
+        `AXIOM online. I'm a rule-based conversational agent running entirely in <span class='highlight'>vanilla JavaScript</span> — no APIs, no ML models.<br><br>I can answer questions, calculate math, tell jokes, remember your name, and more. What would you like to explore?`,
+        'boot'
+      );
+      addChips(["Tell me about anime", "What is creatine?", "Tell me about Attack on Titan", "What is HIIT?"])
+    }, 600);
+  </script>
+</body>
+
+</html>

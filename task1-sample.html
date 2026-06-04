@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task 1 Sample</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            padding: 1rem;
+            background: #f7f7f7;
+        }
+        .container {
+            max-width: 620px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .chat-container {
+            min-height: 280px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            overflow-y: auto;
+        }
+        .message {
+            max-width: 80%;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            line-height: 1.4;
+            white-space: pre-wrap;
+        }
+        .message.user {
+            align-self: flex-end;
+            background: #0b76ef;
+            color: white;
+        }
+        .message.agent {
+            align-self: flex-start;
+            background: #e5e5e5;
+            color: #222;
+        }
+        .input-row {
+            display: flex;
+            gap: 0.75rem;
+            align-items: stretch;
+        }
+        textarea {
+            flex: 1;
+            min-height: 80px;
+            padding: 0.85rem;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            resize: vertical;
+            font: inherit;
+        }
+        button {
+            padding: 0 1.2rem;
+            border: none;
+            border-radius: 12px;
+            background: #0b76ef;
+            color: white;
+            cursor: pointer;
+        }
+        button:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="chat-container" id="chatContainer"></div>
+        <div class="input-row">
+            <textarea id="userInput" placeholder="Type a message..."></textarea>
+            <button id="sendBtn">Send</button>
+        </div>
+    </div>
+
+    <script>
+        // Grab the needed DOM elements once, so the script can reuse them.
+        const chatContainer = document.getElementById('chatContainer');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        // Send a message when the button is clicked.
+        sendBtn.addEventListener('click', sendMessage);
+
+        // Also send the message when Enter is pressed inside the textarea.
+        // Shift+Enter is allowed for a newline instead of submitting.
+        userInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // sendMessage handles the full flow for one chat turn.
+        // It reads the input, updates the UI, and clears the textarea.
+        function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            appendMessage('user', text);
+            userInput.value = '';
+            userInput.focus();
+
+            const reply = processInput(text);
+            appendMessage('agent', reply);
+            scrollChatToBottom();
+        }
+
+        // processInput is the pure logic layer for the chat reply.
+        // In Task 1 it simply echoes back the text, but this is where
+        // future intent detection or knowledge lookup can go.
+        function processInput(text) {
+            return `You said: ${text}`;
+        }
+
+        // appendMessage creates a simple DOM bubble for user or agent text.
+        function appendMessage(role, text) {
+            const message = document.createElement('div');
+            message.className = `message ${role}`;
+            message.textContent = text;
+            chatContainer.appendChild(message);
+        }
+
+        // scrollChatToBottom keeps the latest message visible after each send.
+        function scrollChatToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+    </script>
+</body>
+</html>

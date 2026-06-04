@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>V1</title>
+    <style>
+        .container {
+            background: red;
+            display: flex;
+            flex-direction: column;
+            padding: 2rem;
+            height: auto;
+            position: relative;
+        }
+
+        #userInput {
+            background: orange;
+            padding: 2rem;
+            text-align: center;
+        }
+
+        .msg-user {
+            background: green;
+            color: white;
+            text-align: center;
+            font-size: 2rem;
+            padding: 1rem;
+        }
+
+        .msg-user ::before {
+            content: 'USER: '
+        }
+
+        .msg-chatbot {
+            background: blue;
+            color: white;
+            text-align: center;
+            font-size: 2rem;
+            padding: 1rem;
+        }
+
+        .msg-chatbot ::before {
+            content: 'Bot: '
+        }
+
+        #counter {
+            background: red;
+            padding: 1rem;
+            color: white;
+            width: 10rem;
+            height: 10rem;
+            position: absolute;
+            top: 80vh;
+            left: 30vw;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="chat-container"></div>
+        <textarea name="input" id="userInput"></textarea>
+        <button type="submit" id="chat-btn">Send</button>
+        <div id="counter"></div>
+    </div>
+
+    <script>
+        const input = document.querySelector("#userInput");
+        const btn = document.querySelector("#chat-btn");
+        const chat = document.querySelector(".chat-container");
+        const counterDiv = document.querySelector("#counter")
+        const counter = {
+            user: 0,
+            bot: 0
+        }
+        btn.addEventListener("click", handleInput);
+
+        function handleInput(e) {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            console.log('sent:', text);
+
+            appendMsgToDom('msg-user', text);
+            counter.user++;
+
+
+            appendMsgToDom('msg-chatbot', `you said: ${text}`);
+            counter.bot++;
+
+            setCounter();
+            input.value = '';
+        }
+
+        function appendMsgToDom(classname, text) {
+            const div = document.createElement('div');
+            div.className = classname
+            const p = document.createElement('p');
+            p.textContent = text;
+            div.appendChild(p);
+            chat.appendChild(div);
+
+
+        }
+
+        function setCounter() {
+            counterDiv.innerHTML = `
+                userMessages: ${counter.user}
+
+                botMessages: ${counter.bot}
+            `;
+        }
+
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleInput(e);
+            }
+        });
+
+
+    </script>
+</body>
+
+</html>
